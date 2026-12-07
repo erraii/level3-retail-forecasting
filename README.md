@@ -1,54 +1,86 @@
-# Retail demand forecasting
+# Fresh Produce Sales Forecasting
 
-**LEVEL3 Data Science · Portfolio edition**
+**Eray Çakıray** · LEVEL3 Data Science
 
-How much fresh produce will a store sell in three days? Before fitting a model, we need to know whether the store was open, whether the item was listed and which observations were available when the forecast was issued.
+**It’s Tuesday evening. How much will a store sell on Friday?** Friday’s promotion may already be on the calendar. Wednesday’s and Thursday’s sales are still unknown. A useful three-day forecast has to respect that distinction.
 
-These five independent notebooks demonstrate selected methods from a five-week retail forecasting project. They combine project code with new, self-contained simulations. Each example runs in memory and needs no external dataset.
+During the five-week LEVEL3 Data Science track, I forecast item sales across stores and at individual locations. These five Python notebooks show how I prepared daily records, grouped stores and items, compared forecasts and monitored changes in model inputs.
 
 > **Data confidentiality**
 >
-> The original Kaufland data is confidential and is not included in this repository. All examples use invented records or seeded simulations. No private observations, derived tables, trained models, predictions, results, reports or screenshots are distributed.
+> The original Kaufland data is confidential and is not included in this repository. Each notebook generates its own synthetic data in memory. All figures below come from the simulation.
 
-## Explore the notebooks
+## A three-day forecast in practice
 
-| Notebook | Question | What to inspect |
-| --- | --- | --- |
-| [01 · Daily records](notebooks/week_1.ipynb) | When does a missing record mean zero? | Compare the eligibility flags, merge indicator and recorded quantities. |
-| [02 · Segmentation](notebooks/week_2.ipynb) | Do similar sales profiles stay together? | Compare K-Means and Ward assignments, then vary the scaler and observation window. |
-| [03 · Article forecasts](notebooks/week_3.ipynb) | Does a seasonal fit beat last week’s sales? | Score two baselines and a Fourier model at T+2 and T+7 on matching dates. |
-| [04 · Local forecasts](notebooks/week_4.ipynb) | What can a store know three days ahead? | Inspect the training cutoff, lagged features, planned promotions and gradient boosting pipeline. |
-| [05 · Input monitoring](notebooks/week_5.ipynb) | Can we distinguish a shift from a weekly pattern? | Compare a simulated change with a stable control using whole-week permutations. |
+In [Week 4](notebooks/week_4.ipynb), I compare a gradient boosting model with a simple baseline for one item at one store. The baseline repeats last week’s sales for the same weekday. The model also uses recent sales trends and planned promotions.
 
-For a short walkthrough, start with Week 1, then try Weeks 4 and 5. Each notebook creates its own inputs. The examples illustrate how to test a method. Any numbers generated during execution describe only the simulation.
+I fit the model once, then update its inputs as new sales become available. Both methods predict the same 42 simulated days, each three days ahead.
+
+| Forecast | WMAPE ↓ | Signed bias |
+| --- | ---: | ---: |
+| Same weekday last week | 41.14% | −2.04% |
+| Histogram-based gradient boosting | **28.17%** | +11.39% |
+
+**The model had lower daily errors on average. It also forecast about 111 units for every 100 sold.** A buyer relying on that forecast could end up with excess perishable stock. Before recommending the model for ordering, I would check whether the upward bias persists across more time periods.
+
+<details>
+<summary>How to reproduce and interpret the comparison</summary>
+
+Run [Week 4](notebooks/week_4.ipynb) from top to bottom. The final table reports both metrics. WMAPE divides the sum of absolute errors by total observed sales. Signed bias divides the sum of forecast minus actual sales by the same total. Positive bias means overforecasting.
+
+To see where the bias occurs, run this in a new cell after the final table.
+
+```python
+actual = sales.loc[test_dates]
+promo = planned.loc[test_dates].map({0: "Regular", 1: "Promotion"})
+error = forecast - actual
+
+breakdown = pd.DataFrame({
+    "days": actual.groupby(promo).size(),
+    "bias_pct": 100 * error.groupby(promo).sum() / actual.groupby(promo).sum(),
+})
+display(breakdown.round(1))
+```
+
+In this run, the model overestimated sales by 13.4% on 34 regular days and 6.5% on eight promotion days. Eight promotion days provide little evidence about how well this pattern generalizes.
+
+This run used seed 83, Python 3.12, NumPy 2.3.5, pandas 2.2.3 and scikit-learn 1.8.0. Week 3 uses a different bias denominator, so compare bias values within each notebook.
+
+</details>
+
+## Notebooks
+
+| Stage | What the notebook demonstrates |
+| --- | --- |
+| [01 · Daily sales records](notebooks/week_1.ipynb) | Build one row per store, item and date. Separate recorded zeros from missing sales and check whether the store was open and the item listed. |
+| [02 · Store and item segmentation](notebooks/week_2.ipynb) | Compare K-Means and Ward clustering. Test whether assignments hold when the scaling method or observation window changes. |
+| [03 · Aggregate forecasts](notebooks/week_3.ipynb) | Compare Fourier forecasts against two baselines for two-day and seven-day horizons. Change future sales to test for leakage. |
+| [04 · Store-level forecasts](notebooks/week_4.ipynb) | Fit a scikit-learn pipeline using training data only. Verify that future sales cannot change the first test row’s features. |
+| [05 · Input drift](notebooks/week_5.ipynb) | Use whole-week permutation tests and Holm correction to detect a simulated shift. Check that a stable weekly pattern raises no alert. |
+
+The forecast target is **recorded sales**. When an item sells out, sales alone cannot tell us how many additional units customers would have bought.
 
 ## Run locally
 
-With Python 3.11 or 3.12 and [uv](https://docs.astral.sh/uv/) installed, run the following from the project root.
+Use Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/). Run these commands from the repository root.
 
 ```bash
 uv sync
 uv run jupyter lab
 ```
 
-Open a notebook and select **Run All Cells**. The first setup downloads dependencies. The clustering comparison fits many small models and may take longer than the other examples.
+Open any notebook and select **Run All Cells**. Each runs independently, so you can start with the three-day forecast in [Week 4](notebooks/week_4.ipynb).
 
-## Interpretation
+<details>
+<summary>Publication checks</summary>
 
-- A recorded zero contributes to observed demand. A missing record affects coverage and stays missing unless its meaning is known.
-- The forecast origin is the last day whose sales are available. Weeks 3 and 4 change future observations and check whether information has leaked into the forecast or its inputs.
-- The aggregate and local examples retain different signed bias denominators from the project. Each notebook documents its convention. Compare methods within the same evaluation.
-- A monitoring alert is a reason to investigate. It does not establish model failure or justify automatic retraining.
-
-The wider project also covered model selection, explainability, experiment tracking, dashboarding and retraining. This edition focuses on reproducible examples and omits the full operational workflows.
-
-## Before committing
-
-Keep notebooks output-free. After a local run, clear all outputs and execution counts, then save. Review the source text for any sensitive content. The ignore rules allow only the listed project files. After staging, run the checks from the project root.
+Clear notebook outputs and execution counts before saving. Check the staged files before committing.
 
 ```bash
 python tools/check_public.py
 git diff --cached --stat
 ```
 
-The script reads the Git index. It checks the file list, stored notebook outputs, attachments, execution metadata and common signs of credentials or machine-specific paths. It cannot determine whether a sentence or a number came from confidential data. Review all changes before committing.
+The [publication check](tools/check_public.py) inspects the staged file list, outputs, attachments, metadata and common credential or path patterns. Review the text and code manually for confidential details. The script does not inspect Git history.
+
+</details>
